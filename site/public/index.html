@@ -42,6 +42,17 @@
   .run { color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 12px; font: 500 .85rem var(--mono); font-stretch: 87.5%; background: var(--panel); border: 1px solid var(--rule-2); border-radius: 8px; padding: 12px 16px; }
   .run::before { content: '$'; color: var(--faint); }
   .run:hover { border-color: var(--claude); color: var(--text); }
+  button.run { cursor: pointer; }
+  .run .copy { color: var(--faint); font-weight: 400; padding-left: 12px; border-left: 1px solid var(--rule-2); }
+  .run:hover .copy, .run.done .copy { color: var(--claude); }
+  .needs { color: var(--faint); font-size: .85rem; margin: 12px 0 0; }
+
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 32px; margin: 0; }
+  .shots figure { margin: 0; }
+  .shots figure:first-child { grid-column: 1 / -1; }
+  .shots img { display: block; width: 100%; height: auto; border: 1px solid var(--rule-2); border-radius: 10px; box-shadow: 0 30px 80px -40px rgba(0,0,0,.8); }
+  .shots figcaption { color: var(--dim); font-size: .94rem; margin-top: 12px; max-width: 62ch; }
+  .shots figcaption b { color: var(--text); font-weight: 500; }
 
   .argue { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 22px; font: .8rem/1.6 var(--mono); font-stretch: 87.5%; box-shadow: 0 30px 80px -40px rgba(0,0,0,.8); }
   .argue .pr { color: var(--faint); padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--rule); display: flex; gap: 10px; }
@@ -94,6 +105,7 @@
   @media (max-width: 900px) {
     .hero, .setup, .two { grid-template-columns: 1fr; gap: 36px; }
     .stages { grid-template-columns: 1fr 1fr; }
+    .shots { grid-template-columns: 1fr; }
     .hero { padding-block-start: 12px; }
   }
   @media (max-width: 540px) { .argue .pr span:nth-child(2) { display: none; } .stages { grid-template-columns: 1fr; } .wrap { padding: 0 20px; } .say { grid-template-columns: 52px 1fr; } }
@@ -110,7 +122,8 @@
     <div>
       <h1>Two reviewers argue. You sign off.<span class="cur" aria-hidden="true">▌</span></h1>
       <p class="lede">advisory is a desk for reviewing pull requests on your own machine. <strong>Claude</strong> plans the review and reads the code. On risky changes <strong>Codex</strong> tries to break its findings. Nothing reaches GitHub until you press post.</p>
-      <a class="run" href="#run">npx @royletron/advisory</a>
+      <button class="run" type="button" data-copy="npx @royletron/advisory">npx @royletron/advisory<span class="copy">copy</span></button>
+      <p class="needs">Needs Node 22+, plus <code>gh</code> and <code>claude</code> logged in. <a href="#run">More</a></p>
     </div>
 
     <div class="argue" role="img" aria-label="An example exchange: Claude reports a blocker, Codex says one finding is wrong and another was missed, Claude agrees, and you post the review.">
@@ -134,6 +147,22 @@
         <li><h3>Post</h3><p>A preview of exactly what GitHub will show, rendered by GitHub. Then one button, and it's done.</p></li>
       </ol>
       <p class="after">Every decision stays on the page. Change an earlier one and the stages after it are redone. While an agent works, you can see what it's reading and running, live.</p>
+    </div>
+  </section>
+
+  <section id="look">
+    <div class="wrap">
+      <h2>What it looks like</h2>
+      <p class="intro">Screens from a demo inbox. The org, people and code are made up.</p>
+      <div class="shots">
+        <figure><img src="/shots/draft.webp" width="2880" height="1800" alt="The draft stage: a TL;DR, the plan and findings folded above, the summary comment in your voice, Codex's rounds and a chat with Claude on the right."><figcaption><b>The draft.</b> Your comments, in your voice, with the plan and findings folded above it. Ask for changes in the chat and apply them with one click.</figcaption></figure>
+        <figure><img src="/shots/plan.webp" width="2880" height="1800" alt="The plan stage, with a TL;DR and editable review steps." loading="lazy"><figcaption><b>The plan.</b> What Claude will check, and whether a second reviewer is worth it. Edit any step before approving.</figcaption></figure>
+        <figure><img src="/shots/working.webp" width="2880" height="1800" alt="Codex challenging the findings, with a live feed of what each agent is reading and running." loading="lazy"><figcaption><b>Codex arguing.</b> A live feed shows what each agent is reading and running, round by round.</figcaption></figure>
+        <figure><img src="/shots/findings.webp" width="2880" height="1800" alt="The findings stage, with problems to keep or drop and Codex's objections." loading="lazy"><figcaption><b>The findings.</b> Each problem with its evidence and a fix. Tick "don't raise" on anything you'd rather leave.</figcaption></figure>
+        <figure><img src="/shots/post.webp" width="2880" height="1800" alt="The post preview, showing the summary and inline comments with suggested changes as GitHub will show them." loading="lazy"><figcaption><b>The preview.</b> Exactly what lands on GitHub, suggestions and all. Nothing is posted until you press the button.</figcaption></figure>
+        <figure><img src="/shots/desk.webp" width="2880" height="1800" alt="The desk: a chat across your inbox, suggesting which PRs to review first." loading="lazy"><figcaption><b>The desk.</b> Ask what's riskiest or what overlaps. PR links in the answer start a review.</figcaption></figure>
+        <figure><img src="/shots/decisions.webp" width="2880" height="1800" alt="An earlier stage opened up above the draft, showing the findings that were approved." loading="lazy"><figcaption><b>Every decision stays on the page.</b> Open an earlier stage to see what was agreed, or edit it and redo what follows.</figcaption></figure>
+      </div>
     </div>
   </section>
 
@@ -189,5 +218,12 @@
 <footer>
   <div class="wrap"><img src="/icon.svg" alt=""><span>advisory</span><a href="https://github.com/royletron/advisory">github.com/royletron/advisory</a></div>
 </footer>
+<script>
+  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+    await navigator.clipboard.writeText(b.dataset.copy);
+    const c = b.querySelector('.copy'); c.textContent = 'copied'; b.classList.add('done');
+    setTimeout(() => { c.textContent = 'copy'; b.classList.remove('done'); }, 1600);
+  });
+</script>
 </body>
 </html>
