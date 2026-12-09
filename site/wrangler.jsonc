@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "advisory-site",
+  "compatibility_date": "2026-12-09",
+  // Static one-pager, no Worker code.
+  "assets": { "directory": "./public" },
+  "routes": [{ "pattern": "advisory.royletron.dev", "custom_domain": true }]
+}

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#12111A">
+<title>advisory: two reviewers argue, you sign off</title>
+<meta name="description" content="A local desk for reviewing pull requests. Claude plans and reviews, Codex argues with it, and nothing reaches GitHub until you post.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #12111A; --panel: #1A1825; --raised: #232030; --rule: #2E2A40; --rule-2: #3B3652;
+    --text: #E8E5F2; --dim: #A6A1BA; --faint: #6F6987;
+    --claude: #B79BFF; --codex: #4FD6C8; --ok: #72DE96; --major: #F2BC4B;
+    --mono: 'Martian Mono', ui-monospace, monospace; --sans: 'IBM Plex Sans', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--text); font: 400 1.0625rem/1.65 var(--sans); -webkit-font-smoothing: antialiased; }
+  body { margin: 0; }
+  a { color: var(--claude); text-underline-offset: 3px; }
+  a:hover { color: var(--text); }
+  :focus-visible { outline: 2px solid var(--claude); outline-offset: 3px; border-radius: 4px; }
+  code, pre, .mono { font-family: var(--mono); font-stretch: 87.5%; }
+  code { font-size: .86em; color: var(--text); background: var(--raised); padding: .1em .35em; border-radius: 4px; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+  header.top { display: flex; align-items: center; gap: 12px; padding-block: 28px; }
+  header.top img { width: 30px; height: 30px; }
+  header.top b { font: 700 1.05rem var(--mono); font-stretch: 87.5%; letter-spacing: -.02em; }
+  header.top a { margin-left: auto; font: 500 .8rem var(--mono); font-stretch: 87.5%; color: var(--dim); text-decoration: none; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 6px; }
+  header.top a:hover { color: var(--text); border-color: var(--claude); }
+
+  /* hero: the argument, played once */
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 56px; align-items: center; padding-block: 40px 88px; }
+  h1 { font: 700 clamp(2.3rem, 5.4vw, 4rem)/1.04 var(--mono); font-stretch: 100%; letter-spacing: -.045em; margin: 0 0 24px; }
+  h1 .cur { color: var(--claude); margin-left: .08em; font-weight: 400; }
+  .lede { font-size: 1.15rem; color: var(--dim); max-width: 38ch; margin: 0 0 28px; }
+  .lede strong { color: var(--text); font-weight: 500; }
+  .run { color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 12px; font: 500 .85rem var(--mono); font-stretch: 87.5%; background: var(--panel); border: 1px solid var(--rule-2); border-radius: 8px; padding: 12px 16px; }
+  .run::before { content: '$'; color: var(--faint); }
+  .run:hover { border-color: var(--claude); color: var(--text); }
+
+  .argue { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 22px; font: .8rem/1.6 var(--mono); font-stretch: 87.5%; box-shadow: 0 30px 80px -40px rgba(0,0,0,.8); }
+  .argue .pr { color: var(--faint); padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--rule); display: flex; gap: 10px; }
+  .argue .pr span:last-child { margin-left: auto; }
+  .say { display: grid; grid-template-columns: 64px 1fr; gap: 12px; margin: 0 0 14px; opacity: 0; transform: translateY(6px); animation: say .5s ease-out forwards; }
+  .say b { font-weight: 600; } .say.claude b { color: var(--claude); } .say.codex b { color: var(--codex); } .say.you b { color: var(--text); }
+  .say p { margin: 0; color: var(--dim); } .say p em { font-style: normal; color: var(--text); }
+  .say .sev { color: var(--major); }
+  .say.you p { color: var(--text); }
+  .say.you p::after { content: '▌'; color: var(--text); margin-left: 4px; animation: blink 1s steps(1) infinite 4.6s; }
+  .say:nth-of-type(1) { animation-delay: .3s; } .say:nth-of-type(2) { animation-delay: 1.3s; } .say:nth-of-type(3) { animation-delay: 2.4s; }
+  .say:nth-of-type(4) { animation-delay: 3.3s; } .say:nth-of-type(5) { animation-delay: 4.2s; }
+  .agree { color: var(--ok) !important; }
+  @keyframes say { to { opacity: 1; transform: none; } }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .say { animation: none; opacity: 1; transform: none; } .say.you p::after { animation: none; } }
+
+  section { padding: 72px 0; border-top: 1px solid var(--rule); }
+  h2 { font: 700 1.6rem/1.2 var(--mono); font-stretch: 100%; letter-spacing: -.03em; margin: 0 0 12px; }
+  section > .wrap > p.intro { color: var(--dim); max-width: 62ch; margin: 0 0 40px; }
+
+  .stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; counter-reset: s; }
+  .stages li { counter-increment: s; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 20px; }
+  .stages li::before { content: counter(s); display: block; font: 700 2.4rem/1 var(--mono); color: var(--rule-2); margin-bottom: 14px; }
+  .stages h3 { font: 600 1rem var(--mono); font-stretch: 87.5%; margin: 0 0 8px; }
+  .stages p { margin: 0; color: var(--dim); font-size: .94rem; }
+  .stages li:last-child { border-color: color-mix(in srgb, var(--claude) 45%, var(--rule)); }
+  .stages li:last-child::before { color: var(--claude); }
+  .after { color: var(--dim); margin: 28px 0 0; max-width: 70ch; }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px 64px; }
+  .feat h3 { font: 600 1.02rem var(--sans); margin: 0 0 6px; }
+  .feat p { margin: 0; color: var(--dim); }
+
+  .setup { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 48px; align-items: start; }
+  .setup ul { margin: 0; padding-left: 1.1em; color: var(--dim); } .setup li { margin: 6px 0; }
+  pre.term { margin: 0; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 20px 22px; font-size: .82rem; line-height: 1.9; overflow-x: auto; }
+  pre.term .c { color: var(--faint); } pre.term .p { color: var(--faint); user-select: none; }
+
+  .rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; max-width: 70ch; }
+  .rules li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; color: var(--dim); }
+  .rules li::before { content: '✓'; color: var(--ok); font-family: var(--mono); }
+  .rules strong { color: var(--text); font-weight: 500; }
+
+  footer { border-top: 1px solid var(--rule); padding-block: 32px 48px; color: var(--faint); font: .8rem var(--mono); font-stretch: 87.5%; }
+  footer .wrap { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; }
+  footer img { width: 20px; height: 20px; }
+  footer a { color: var(--dim); }
+
+  @media (max-width: 900px) {
+    .hero, .setup, .two { grid-template-columns: 1fr; gap: 36px; }
+    .stages { grid-template-columns: 1fr 1fr; }
+    .hero { padding-block-start: 12px; }
+  }
+  @media (max-width: 540px) { .argue .pr span:nth-child(2) { display: none; } .stages { grid-template-columns: 1fr; } .wrap { padding: 0 20px; } .say { grid-template-columns: 52px 1fr; } }
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <img src="/icon.svg" alt=""><b>advisory</b>
+  <a href="https://github.com/royletron/advisory">source on GitHub</a>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <h1>Two reviewers argue. You sign off.<span class="cur" aria-hidden="true">▌</span></h1>
+      <p class="lede">advisory is a desk for reviewing pull requests on your own machine. <strong>Claude</strong> plans the review and reads the code. On risky changes <strong>Codex</strong> tries to break its findings. Nothing reaches GitHub until you press post.</p>
+      <a class="run" href="#run">npm start</a>
+    </div>
+
+    <div class="argue" role="img" aria-label="An example exchange: Claude reports a blocker, Codex says one finding is wrong and another was missed, Claude agrees, and you post the review.">
+      <div class="pr"><span>acme/api#412</span><span>Add bulk member removal</span><span>round 2 of 3</span></div>
+      <div class="say claude"><b>claude</b><p><span class="sev">blocker</span> A missing id rolls back the audit events for members that <em>were</em> removed.</p></div>
+      <div class="say codex"><b>codex</b><p>Wrong on line 88: the rollback is per member, not per batch. You <em>missed</em> the lock order. Bulk remove can deadlock with role sync.</p></div>
+      <div class="say claude"><b>claude</b><p>Checked. Dropping the first one, keeping the deadlock as a blocker with a fix.</p></div>
+      <div class="say codex"><b>codex</b><p class="agree">Agreed 🤝 nothing left to change.</p></div>
+      <div class="say you"><b>you</b><p>post review</p></div>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How a review goes</h2>
+      <p class="intro">Every PR moves through four stages, and you approve each one. The agents do the reading. You make the calls.</p>
+      <ol class="stages">
+        <li><h3>Plan</h3><p>Claude reads the repo's own rules (CLAUDE.md, AGENTS.md, CONTRIBUTING.md), skims the diff and proposes what to check. It also says whether one reviewer is enough or a second should argue.</p></li>
+        <li><h3>Findings</h3><p>The problems, with evidence and a fix for each. In adversarial mode Codex challenges them for up to three rounds. You keep or drop every one.</p></li>
+        <li><h3>Draft</h3><p>Inline comments and a summary in your voice, with suggestion blocks for small fixes. Edit them, or ask for changes in chat.</p></li>
+        <li><h3>Post</h3><p>A preview of exactly what GitHub will show, rendered by GitHub. Then one button, and it's done.</p></li>
+      </ol>
+      <p class="after">Every decision stays on the page. Change an earlier one and the stages after it are redone. While an agent works, you can see what it's reading and running, live.</p>
+    </div>
+  </section>
+
+  <section id="more">
+    <div class="wrap two">
+      <div class="feat"><h3>It remembers people and repos</h3><p>When you post, short notes are saved, like "migrations here need a down step" or "tends to skip the empty-list case". The next review of that author or repo starts with them. Tidy memory proposes merges and cuts, and you approve them.</p></div>
+      <div class="feat"><h3>It writes like you</h3><p>Your review voice is a markdown file you edit in settings: tone, emoji, how you prefix comments. Drafts written before you changed it get a one-click rewrite.</p></div>
+      <div class="feat"><h3>A TL;DR for every PR</h3><p>Two sentences on what changed and up to three worries, plus any open PRs that touch the same files. That's often enough to know where to start.</p></div>
+      <div class="feat"><h3>A desk to plan from</h3><p>The home screen is a chat across your whole inbox. Ask what's riskiest, what overlaps, or what you can knock out quickly. PR links in its answers start a review.</p></div>
+      <div class="feat"><h3>Your inbox, minus the bots</h3><p>It lists the PRs waiting on your review. People come first, bot PRs fold away, and anything merged or approved moves out of the way.</p></div>
+      <div class="feat"><h3>Pick the model for each job</h3><p>The desk, the PR reviewer and the challenger can each be Claude or Codex. Reviews keep the agent they started with.</p></div>
+    </div>
+  </section>
+
+  <section id="run">
+    <div class="wrap setup">
+      <div>
+        <h2>Run it</h2>
+        <p class="intro" style="margin-bottom:20px">It's one Node file and one HTML file, with no dependencies and no build step. You need Node 22 or newer, and these CLIs logged in:</p>
+        <ul>
+          <li><a href="https://cli.github.com/"><code>gh</code></a> for your inbox and posting</li>
+          <li><a href="https://docs.claude.com/en/docs/claude-code"><code>claude</code></a>, Claude Code</li>
+          <li><a href="https://github.com/openai/codex"><code>codex</code></a>, optional, for adversarial reviews</li>
+        </ul>
+      </div>
+      <pre class="term"><span class="p">$ </span>git clone git@github.com:royletron/advisory.git
+<span class="p">$ </span>cd advisory
+<span class="p">$ </span>npm start
+<span class="c">advisory → http://localhost:4141</span>
+
+<span class="c"># your reviews, memory and voice live in data/,</span>
+<span class="c"># a git repo that commits every change.</span>
+<span class="c"># add a remote in settings to back it up.</span></pre>
+    </div>
+  </section>
+
+  <section id="safe">
+    <div class="wrap">
+      <h2>What it won't do</h2>
+      <p class="intro">It reviews private code with your GitHub login, so the limits are strict.</p>
+      <ul class="rules">
+        <li><span><strong>It never posts on its own.</strong> The only write to GitHub is the post button, after you've seen the preview.</span></li>
+        <li><span><strong>Agents can only read.</strong> Claude gets read and git-inspection tools. Codex runs in its read-only sandbox.</span></li>
+        <li><span><strong>It stays on your machine.</strong> The server listens on 127.0.0.1, checks the Host header and only accepts JSON writes, so other websites can't drive it.</span></li>
+        <li><span><strong>Your data stays yours.</strong> Reviews quote the code you review, so if you back up <code>data/</code>, use a private repo.</span></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap"><img src="/icon.svg" alt=""><span>advisory</span><a href="https://github.com/royletron/advisory">github.com/royletron/advisory</a></div>
+</footer>
+</body>
+</html>
