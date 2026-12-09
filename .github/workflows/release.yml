@@ -21,7 +21,7 @@ jobs:
           fetch-depth: 0   # semantic-release needs the full history and tags
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26   # semantic-release 26 needs >= 26.13
       - name: Check
         run: |
           node --check server.mjs
