@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Two reviewers close in on one point, and your cursor sits there: they argue, you sign off. -->
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#12111A" stroke="#3B3652" stroke-width="1.5"/>
+  <path d="M6 10.5 11 16l-5 5.5" fill="none" stroke="#B79BFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M26 10.5 21 16l5 5.5" fill="none" stroke="#4FD6C8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="14.25" y="12" width="3.5" height="8" rx=".6" fill="#E8E5F2"/>
+</svg>
