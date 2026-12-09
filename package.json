@@ -3,14 +3,55 @@
   "version": "0.0.0-development",
   "description": "A local PR review desk: Claude plans and reviews, Codex argues, you sign off.",
   "type": "module",
-  "bin": { "advisory": "server.mjs" },
-  "files": ["server.mjs", "index.html", "icon.svg", "style.example.md"],
-  "engines": { "node": ">=22" },
-  "scripts": { "start": "node server.mjs" },
-  "keywords": ["code-review", "pull-request", "github", "claude", "codex", "ai"],
+  "bin": {
+    "advisory": "server.mjs"
+  },
+  "files": [
+    "server.mjs",
+    "index.html",
+    "icon.svg",
+    "style.example.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "keywords": [
+    "code-review",
+    "pull-request",
+    "github",
+    "claude",
+    "codex",
+    "ai"
+  ],
   "homepage": "https://advisory.royletron.dev",
-  "repository": { "type": "git", "url": "git+https://github.com/royletron/advisory.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/royletron/advisory.git"
+  },
   "bugs": "https://github.com/royletron/advisory/issues",
-  "publishConfig": { "access": "public", "provenance": true },
-  "release": { "branches": ["main"] }
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "release": {
+    "branches": [
+      "main"
+    ],
+    "plugins": [
+      "@semantic-release/commit-analyzer",
+      "@semantic-release/release-notes-generator",
+      "@semantic-release/npm",
+      [
+        "@semantic-release/github",
+        {
+          "successComment": false,
+          "failComment": false,
+          "failTitle": false
+        }
+      ]
+    ]
+  }
 }
