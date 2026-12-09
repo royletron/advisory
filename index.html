@@ -268,8 +268,10 @@
   .live li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .live b, .agent b { font-weight: 600; color: var(--claude); } .live b[data-p="codex"], .agent[data-p="codex"] b { color: var(--codex); }
   .live time { color: var(--faint); }
-  .agent-strip { display: flex; gap: var(--s5); flex-wrap: wrap; min-width: 0; flex: 1; }
-  .agent { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; max-width: 46ch; }
+  .agent-strip { display: flex; gap: var(--s5); flex-wrap: nowrap; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; }
+  .agent { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; flex: 0 1 auto; }
+  .agent[data-state="idle"] { flex: none; } /* only a working agent's "doing" text ever gives way */
+  .agent > :not(.doing) { flex: none; }
   .agent .role { color: var(--faint); } .agent .doing { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .agent[data-state="working"] .doing { color: var(--text); } .agent time { color: var(--faint); }
   .dot.idle { background: var(--rule-2); }
