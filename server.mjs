@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // PR review assistant. Stages, each gated by you:
 //   plan (Claude proposes approach + mode) → findings (Claude alone, or Claude vs Codex) → draft (comments) → posted
 import http from 'node:http';
@@ -5,11 +6,27 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
+
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  console.log(`advisory: a local desk for reviewing pull requests.
+
+  advisory            start it on http://localhost:4141
+
+  PORT=4242           use another port
+  ADVISORY_HOME=dir   keep data and checkouts somewhere else (default ~/.advisory)
+
+Needs gh and claude logged in, and codex for adversarial reviews.`);
+  process.exit(0);
+}
 
 const ROOT = import.meta.dirname;
 const PORT = Number(process.env.PORT || 4141);
-const WORK = path.join(ROOT, 'work');        // PR checkouts
-const DATA = process.env.ADVISORY_DATA || path.join(ROOT, 'data'); // everything worth keeping, in a git repo of its own
+// Installed copies keep state in ~/.advisory, since npm replaces the package folder on upgrade.
+// A git checkout that already has data/ keeps using it.
+const HOME = process.env.ADVISORY_HOME || (fs.existsSync(path.join(ROOT, 'data')) ? ROOT : path.join(os.homedir(), '.advisory'));
+const WORK = path.join(HOME, 'work');        // PR checkouts
+const DATA = process.env.ADVISORY_DATA || path.join(HOME, 'data'); // everything worth keeping, in a git repo of its own
 const SAVED = path.join(DATA, 'reviews');    // review state
 const MEM = path.join(DATA, 'memory');       // people/*.md, repos/*.md — plain markdown, edit freely
 const STYLE = path.join(DATA, 'style.md');
@@ -650,4 +667,4 @@ Don't add or drop comments, and keep the memory notes as they are.`, DRAFT_SCHEM
   } catch (e) {
     return json(res, 500, { error: e.message });
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`advisory → http://localhost:${PORT}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`advisory → http://localhost:${PORT}\n  data in ${DATA}`));

@@ -110,7 +110,7 @@
     <div>
       <h1>Two reviewers argue. You sign off.<span class="cur" aria-hidden="true">▌</span></h1>
       <p class="lede">advisory is a desk for reviewing pull requests on your own machine. <strong>Claude</strong> plans the review and reads the code. On risky changes <strong>Codex</strong> tries to break its findings. Nothing reaches GitHub until you press post.</p>
-      <a class="run" href="#run">npm start</a>
+      <a class="run" href="#run">npx @royletron/advisory</a>
     </div>
 
     <div class="argue" role="img" aria-label="An example exchange: Claude reports a blocker, Codex says one finding is wrong and another was missed, Claude agrees, and you post the review.">
@@ -159,12 +159,14 @@
           <li><a href="https://github.com/openai/codex"><code>codex</code></a>, optional, for adversarial reviews</li>
         </ul>
       </div>
-      <pre class="term"><span class="p">$ </span>git clone git@github.com:royletron/advisory.git
-<span class="p">$ </span>cd advisory
-<span class="p">$ </span>npm start
+      <pre class="term"><span class="p">$ </span>npx @royletron/advisory
 <span class="c">advisory → http://localhost:4141</span>
 
-<span class="c"># your reviews, memory and voice live in data/,</span>
+<span class="c"># or install it for good:</span>
+<span class="p">$ </span>npm i -g @royletron/advisory
+<span class="p">$ </span>advisory
+
+<span class="c"># your reviews, memory and voice live in ~/.advisory,</span>
 <span class="c"># a git repo that commits every change.</span>
 <span class="c"># add a remote in settings to back it up.</span></pre>
     </div>

@@ -30,13 +30,21 @@ You need Node 22 or newer, and these CLIs logged in:
 - [`codex`](https://github.com/openai/codex), optional, for adversarial reviews
 
 ```sh
-git clone git@github.com:royletron/advisory.git
-cd advisory
-npm start            # no install step, there are no dependencies
+npx @royletron/advisory          # or: npm i -g @royletron/advisory, then: advisory
 open http://localhost:4141
 ```
 
+Your reviews, memory and voice live in `~/.advisory`, so upgrades never touch them. `advisory --help` lists the options.
+
 Settings let you choose which CLI runs each agent: the desk, the PR reviewer and the challenger can each be Claude or Codex.
+
+### From a checkout
+
+```sh
+git clone git@github.com:royletron/advisory.git
+cd advisory
+npm start            # no install step, there are no dependencies
+```
 
 ## Where things live
 
@@ -44,11 +52,15 @@ Settings let you choose which CLI runs each agent: the desk, the PR reviewer and
 | --- | --- |
 | `server.mjs` | Orchestration, the GitHub calls and the HTTP API. One file. |
 | `index.html` | The whole UI. One file, no build. |
-| `data/` | Reviews, memory, your voice and settings. A git repo that commits after every change. Add a remote in Settings to back it up. Ignored here. |
-| `work/` | PR checkouts. Ignored. |
+| `data/` | Reviews, memory, your voice and settings (`~/.advisory/data` when installed). A git repo that commits after every change. Add a remote in Settings to back it up. Ignored here. |
+| `work/` | PR checkouts (`~/.advisory/work` when installed). Ignored. |
 | `site/` | The one-pager at advisory.royletron.dev. Deploy with `cd site && npx wrangler deploy`. |
 
-Set `ADVISORY_DATA` to keep your data somewhere else.
+Set `ADVISORY_HOME` to keep both somewhere else.
+
+## Releases
+
+Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml). semantic-release reads the [conventional commits](https://www.conventionalcommits.org/) since the last tag: `feat:` makes a minor release, `fix:` a patch, a `BREAKING CHANGE:` footer a major. Anything else (`docs:`, `chore:`, `ci:`) doesn't release. It tags the version, writes the GitHub release notes and publishes to npm with provenance.
 
 ## Safety
 
