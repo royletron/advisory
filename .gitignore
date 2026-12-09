@@ -1,0 +1,5 @@
+work/
+data/
+node_modules/
+.wrangler/
+.DS_Store
