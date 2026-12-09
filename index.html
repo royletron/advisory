@@ -602,7 +602,7 @@ function renderLists() {
   $('#filter-count').hidden = !n; $('#filter-count').textContent = n;
   const mine = new Set(reviewsCache.map(x => x.url));
   const prs = prsCache.filter(p => { const x = prRow(p); return !mine.has(p.url) && passes(x.author, x.repo, x.bot); });
-  const revs = reviewsCache.filter(x => { const y = reviewRow(x); return passes(y.author, y.repo); });
+  const revs = [...reviewsCache].sort((a, b) => (b.at || 0) - (a.at || 0)); // newest activity first; filters are for the inbox, never your own reviews
   $('#shown').textContent = n ? `${prs.length}/${prsCache.length} shown` : '';
   const none = hidden => n && hidden ? `<p class="empty">Nothing matches your filters. <button onclick="setFilters({ authors: [], repos: [], hideBots: false })">Clear filters</button></p>` : null;
   // Repos usually share a prefix (acme-api, acme-web…). Saying it on every row is noise.
@@ -626,7 +626,7 @@ function renderLists() {
       <small>${av(x.author, 14)}${where(x.id.split('__')[1], x.id.split('__')[2])}${x.voiceStale && !isDone(x) ? '<span class="old-voice" title="Drafted in your old voice">old voice</span>' : ''}${state(x)}</small></button>`;
   const active = revs.filter(x => !isDone(x)), done = revs.filter(isDone);
   $('#reviews').innerHTML = active.map(row).join('')
-    || none(reviewsCache.filter(x => !isDone(x)).length > active.length) || `<p class="empty">${done.length ? 'All caught up 🎉' : 'Reviews you start show up here.'}</p>`;
+    || `<p class="empty">${done.length ? 'All caught up 🎉' : 'Reviews you start show up here.'}</p>`;
   $('#done-group').hidden = !done.length;
   $('#done-count').textContent = `(${done.length})`;
   $('#done').innerHTML = done.map(row).join('');
@@ -1177,7 +1177,7 @@ function home() {
 async function deskTick() {
   if (!$('#home')) return;
   desk = await api('desk');
-  renderChat(desk);
+  renderChat(desk); loadReviews();
 }
 let tidyChanges = [];
 async function tidy() {

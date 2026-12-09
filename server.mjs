@@ -550,7 +550,7 @@ ${files.map(f => `=== ${f} ===\n${before[f]}`).join('\n\n')}`, TIDY_SCHEMA, { sy
       backupSoon();
       return json(res, 200, { ok: true });
     }
-    if (what === 'reviews' && !id && req.method === 'GET') return json(res, 200, Object.values(reviews).map(r => ({ id: r.id, url: r.url, status: r.status, stage: r.stage, title: r.pr?.title, author: r.pr?.author?.login, gh: r.gh, voiceStale: voiceStale(r) })));
+    if (what === 'reviews' && !id && req.method === 'GET') return json(res, 200, Object.values(reviews).map(r => ({ id: r.id, url: r.url, status: r.status, stage: r.stage, title: r.pr?.title, author: r.pr?.author?.login, gh: r.gh, at: r.since || 0, voiceStale: voiceStale(r) })));
     if (what === 'reviews' && !id && req.method === 'POST') {
       const { url: link, fresh } = await body(req), m = link?.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
       if (!m) return json(res, 400, { error: 'Not a GitHub PR link' });
