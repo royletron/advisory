@@ -75,7 +75,17 @@ const reviews = [
   review('acme/web', 1287, 'Move settings to the new form kit', 'tobi-k', {
     stage: 'findings', status: 'waiting on you', mode: 'adversarial', since: min(2),
     plan: { ...plan412, tldr: undefined, understanding: 'Moves the four settings forms onto the shared form kit.', approach: ['Check validation messages survive', 'Check keyboard order', 'Compare the bundle size'], mode: 'adversarial', mode_reason: 'Wide UI change.' },
-    findings: { tldr: { summary: 'Moves the profile, team, billing and security forms onto the shared form kit. Deletes 600 lines of bespoke field code.', worries: ['Validation copy changes silently', 'Billing form loses autosave'] }, summary: 'A big, welcome cleanup.', problems: [{ severity: 'major', title: 'Billing form loses autosave', path: 'src/settings/BillingForm.tsx', line: 31, detail: 'The kit has no autosave hook yet.', proposal: 'Keep the old autosave until the kit has one.' }], way_forward: 'One fix.', verdict: 'COMMENT', notes: '' },
+    findings: { tldr: { summary: 'Moves the profile, team, billing and security forms onto the shared form kit. Deletes 600 lines of bespoke field code.', worries: ['Validation copy changes silently', 'Billing form loses autosave'] }, summary: 'A big, welcome cleanup.', problems: [{ severity: 'major', title: 'Billing form loses autosave', path: 'src/settings/BillingForm.tsx', line: 31, detail: 'The kit has no autosave hook yet.', proposal: 'Keep the old autosave until the kit has one.' }], way_forward: 'One fix.', verdict: 'COMMENT', notes: '',
+      prior: [
+        { point: 'Email field lost its uniqueness check', status: 'resolved', evidence: '`ProfileForm.tsx:24` passes `validateUnique` to the kit field (commit a41e0c2)' },
+        { point: 'Submit button stays enabled while saving', status: 'resolved', evidence: 'The kit\'s `<Submit>` reads `isSubmitting` (`TeamForm.tsx:41`)' },
+        { point: 'Billing autosave removed', status: 'unresolved', evidence: 'Still no autosave in `BillingForm.tsx`; the new commits don\'t touch it' }] },
+    passes: [{ at: min(60 * 26), head: '9f3c2a1b', title: 'Move settings to the new form kit', plan: {}, rounds: [],
+      findings: { problems: [] },
+      posted: [{ at: min(60 * 26), head: '9f3c2a1b', verdict: 'REQUEST_CHANGES', summary: 'Lovely cleanup, Tobi ✨ Three things before it lands, all inline.', comments: [
+        { path: 'src/settings/ProfileForm.tsx', line: 22, body: 'major: the email field lost its async uniqueness check in the move.' },
+        { path: 'src/settings/TeamForm.tsx', line: 40, body: 'minor: the submit button no longer disables while saving.' },
+        { path: 'src/settings/BillingForm.tsx', line: 31, body: 'major: autosave is gone, the kit has no hook for it yet.' }] }] }],
     rounds: [{ round: 1, critique: { agree: false, summary: 'The autosave point is right. You missed a copy change.', points: [{ kind: 'missed', path: 'src/settings/SecurityForm.tsx', line: 18, detail: 'The 2FA error message changed wording without a design sign-off.' }] } }],
     tldr: { summary: 'Moves the profile, team, billing and security forms onto the shared form kit. Deletes 600 lines of bespoke field code.', worries: ['Validation copy changes silently', 'Billing form loses autosave'] },
     related: [{ number: 1288, title: 'Fix focus trap in the invite dialog', url: 'https://github.com/acme/web/pull/1288', author: 'lena-hart', shared: ['src/forms/kit/Field.tsx'] }],
