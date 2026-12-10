@@ -141,8 +141,8 @@ await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-m
 const shots = [
   ['desk', '/?shot=desk', 1440, 900],
   ['plan', '/?shot=plan#acme__infra__88', 1440, 900],
-  ['findings', '/?shot=findings#acme__web__1287', 1440, 900],
-  ['working', '/?shot=working#acme__web__1287', 1440, 900, `$('#working').scrollIntoView({ block: 'end' });`],
+  ['findings', '/?shot=findings#acme__web__1287', 1440, 900, `talkView('rounds');`],
+  ['working', '/?shot=working#acme__web__1287', 1440, 900, `talkView('chat'); $('#working').scrollIntoView({ block: 'end' });`],
   ['draft', '/?shot=draft#acme__api__412', 1440, 900],
   ['post', '/?shot=post#acme__api__412', 1440, 900, 'await postIt();'],
   ['decisions', '/?shot=decisions#acme__api__412', 1440, 900, `$('#card-findings').open = true; $('#card-findings').scrollIntoView({ block: 'start' });`],
