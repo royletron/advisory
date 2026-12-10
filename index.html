@@ -264,6 +264,27 @@
   .prior .st { font-family: var(--mono); font-size: var(--t-xs); font-stretch: 87.5%; }
   .prior .st.resolved { color: var(--ok); } .prior .st.partly { color: var(--major); } .prior .st.unresolved { color: var(--blocker); } .prior .st.withdrawn { color: var(--faint); }
   .prior .ev { display: block; color: var(--faint); font-size: var(--t-xs); } .prior .ev code { font-size: inherit; }
+  .fus { display: grid; gap: var(--s2); }
+  .fu { border: 1px solid var(--rule); border-radius: var(--r); background: var(--bg); }
+  .fu summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: var(--s3); padding: var(--s2) var(--s3); }
+  .fu summary::-webkit-details-marker { display: none; }
+  .fu summary .st { flex: none; width: 11ch; font-family: var(--mono); font-size: var(--t-xs); font-stretch: 87.5%; color: var(--faint); }
+  .fu .st.resolved { color: var(--ok); } .fu .st.partly { color: var(--major); } .fu .st.unresolved { color: var(--blocker); }
+  .fu-what { flex: 1; min-width: 0; color: var(--text); font-size: var(--t-small); overflow-wrap: anywhere; } .fu-what .where { margin-right: var(--s1); }
+  .fu-meta { flex: none; color: var(--faint); font-family: var(--mono); font-size: var(--t-xs); font-stretch: 87.5%; }
+  .fu-row { display: grid; grid-template-columns: 14ch minmax(0, 1fr); gap: var(--s3); padding: var(--s2) var(--s3); border-top: 1px solid var(--rule); font-size: var(--t-small); }
+  .fu-k { font-family: var(--mono); font-size: var(--t-xs); font-stretch: 87.5%; color: var(--faint); display: flex; gap: 6px; align-items: baseline; overflow-wrap: anywhere; }
+  .fu-v { color: var(--dim); min-width: 0; overflow-wrap: anywhere; max-height: 22em; overflow: auto; } .fu-v > :first-child { margin-top: 0; } .fu-v p { margin: 0 0 var(--s2); }
+  .fu-v pre { font-size: var(--t-xs); }
+  .fu-reply + .fu-reply { margin-top: var(--s2); } .fu-reply b { display: block; font-family: var(--mono); font-size: var(--t-xs); font-weight: 500; color: var(--faint); }
+  .fu-commits { list-style: none; margin: var(--s2) 0 0; padding: 0; } .fu-commits code { color: var(--codex); font-size: var(--t-xs); }
+  .th { font-family: var(--mono); font-size: var(--t-xs); font-stretch: 87.5%; } .th.done { color: var(--ok); } .th.go { color: var(--claude); } .th.open { color: var(--faint); }
+  .resolve-list { display: grid; gap: var(--s2); }
+  .resolve { display: grid; grid-template-columns: auto 11ch minmax(0, 1fr); gap: var(--s3); align-items: baseline; font-size: var(--t-small); color: var(--text); cursor: pointer; }
+  .resolve .st { font-family: var(--mono); font-size: var(--t-xs); font-stretch: 87.5%; color: var(--faint); }
+  .resolve .st.resolved { color: var(--ok); } .resolve .st.partly { color: var(--major); } .resolve .st.unresolved { color: var(--blocker); }
+  .fu-none { color: var(--faint); font-style: italic; }
+  .fu-link { font-family: var(--mono); font-size: var(--t-xs); }
   .dc-comment { margin: var(--s3) 0; } .dc-comment .where { font-size: var(--t-xs); }
   .working { border-color: color-mix(in srgb, var(--claude) 35%, var(--rule)); }
   .w-head { display: flex; align-items: baseline; gap: var(--s3); } .w-head h2 { flex: 1; }
@@ -886,6 +907,7 @@ const editors = {
     render: (r, p = r.plan) => `<div class="work-body">
       <h2>Here's how ${A()} wants to review it</h2>
       <div class="lede">${mdHtml(p.understanding)}</div>
+      ${r.passes?.length ? `<h4>since your last review</h4>${followups(r, p.prior)}` : ''}
       <h4>repo guidelines it'll hold the PR to</h4>
       <ul class="rules">${p.guidelines.map(g => `<li>${inl(g)}</li>`).join('')}</ul>
       <h4>review steps</h4>
@@ -909,7 +931,7 @@ const editors = {
       <p class="hint">This is for you, not the author. Drop anything you don't want raised, and tweak the fixes.</p>
       <h4>summary</h4>
       ${hlArea(f.summary, 'id="summary" rows="5" aria-label="Summary"')}
-      ${f.prior?.length ? `<h4>since your last review</h4>${priorList(f.prior)}` : ''}
+      ${f.prior?.length ? `<h4>since your last review</h4>${followups(r, f.prior)}` : ''}
       <h4>${f.problems.length ? plural(f.problems.length, 'problem') : 'problems'}</h4>
       ${f.problems.map((p, i) => `<div class="problem" data-i="${i}" data-sev="${p.severity}">
           <div class="problem-top"><span class="sev">${p.severity}</span><b>${inl(p.title)}</b>${drop("don't raise")}</div>
@@ -936,6 +958,14 @@ const editors = {
       ${d.comments.map(c => `<div class="comment"><div class="comment-top">
           <input class="field path" value="${esc(c.path)}" aria-label="File"><input class="field line" value="${c.line}" aria-label="Line">${drop('drop')}</div>
           ${md(c.body, { cls: 'body', label: 'Comment', suggest: true })}</div>`).join('')}
+      ${(r.followups || []).some(f => f.thread && !f.resolved) ? `<h4>earlier threads</h4>
+      <p class="hint">Ticked threads are marked resolved on GitHub when you post. ${A()} ticked the ones it thinks are fixed.</p>
+      <div class="resolve-list">${r.followups.map((f, i) => {
+        if (!f.thread || f.resolved) return '';
+        const p = r.findings?.prior?.find(x => x.n === i + 1);
+        return `<label class="resolve"><input type="checkbox" data-n="${i + 1}" ${willResolve(r, i + 1, p?.status) ? 'checked' : ''}>
+          <span class="st ${p?.status || ''}">${p ? ST[p.status] : '…'}</span><span><code class="where">${esc(f.path)}:${f.line}</code> ${p ? inl(p.point) : ''}</span></label>`;
+      }).join('')}</div>` : ''}
       <h4>remember for next time</h4>
       <p class="hint">Saved when you post. One short note per line, only things that would change the next review. Empty is fine.</p>
       <label class="mem-label" for="mem-author">@${esc(r.pr.author.login)}</label>
@@ -950,6 +980,7 @@ const editors = {
       comments: $$('#stage .comment').filter(c => !c.querySelector('.del').checked).map(c => ({
         path: c.querySelector('.path').value, line: Number(c.querySelector('.line').value), body: c.querySelector('.body').value })),
       memory: { author: lines(val('#mem-author')), repo: lines(val('#mem-repo')) },
+      ...(r.followups?.length ? { resolve: $$('#stage .resolve input:checked').map(i => Number(i.dataset.n)) } : {}),
     }),
   },
   posted: { render: r => `<div class="work-body"><h2>Posted 🚀</h2><div class="lede">${mdHtml(r.draft.summary)}</div>
@@ -1054,10 +1085,34 @@ async function tick() {
 // Each earlier point and whether the new commits resolved it.
 const ST = { resolved: '✓ resolved', partly: '◐ partly', unresolved: '✗ still open', withdrawn: '– withdrawn' };
 const priorList = prior => prior?.length ? `<ul class="prior">${prior.map(p => `<li><span class="st ${p.status}">${ST[p.status] || p.status}</span><span>${inl(p.point)}<span class="ev">${inl(p.evidence)}</span></span></li>`).join('')}</ul>` : '';
+// Earlier review threads and whether posting will resolve them. Until there's a draft, follow the agent's view.
+const willResolve = (r, n, status) => r.draft?.resolve ? r.draft.resolve.includes(n) : ['resolved', 'withdrawn'].includes(status);
+const threadState = (r, f, n, status) => !f.thread ? '' : f.resolved ? '<span class="th done">thread resolved</span>'
+  : willResolve(r, n, status) ? '<span class="th go">resolves on post</span>' : '<span class="th open">thread stays open</span>';
+// Per follow-up: what we asked, what came back (replies and commits), and what the agent thinks now.
+const fuAgo = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+function followups(r, prior) {
+  if (!r.followups?.length) return priorList(prior);
+  const author = r.pr.author.login, repoUrl = `https://github.com/${r.owner}/${r.repo}`;
+  return `<div class="fus">${r.followups.map((f, i) => {
+    const p = prior?.find(x => x.n === i + 1);
+    if (!f.path && !f.replies.length && !p) return ''; // the summary only matters if someone answered it or the agent has a view
+    return `<details class="fu" ${p?.status === 'resolved' || p?.status === 'withdrawn' ? '' : 'open'}><summary>
+        ${p ? `<span class="st ${p.status}">${ST[p.status]}</span>` : '<span class="st">…</span>'}
+        <span class="fu-what">${f.path ? `<code class="where">${esc(f.path)}:${f.line}</code>` : 'the review summary'}${p ? ` ${inl(p.point)}` : ''}</span>
+        <span class="fu-meta">${threadState(r, f, i + 1, p?.status)}${f.replies.length ? ` 💬 ${f.replies.length}` : ''}${f.commits.length ? ` ⎇ ${f.commits.length}` : ''}</span></summary>
+      <div class="fu-row"><span class="fu-k">we asked</span><div class="fu-v">${mdHtml(f.body)}${f.url ? `<a class="fu-link" href="${esc(f.url)}" target="_blank" rel="noopener">thread ↗</a>` : ''}</div></div>
+      <div class="fu-row"><span class="fu-k">${av(author, 14)} @${esc(author)}</span><div class="fu-v">
+        ${f.replies.map(x => `<div class="fu-reply"><b>${x.login === author ? '' : `@${esc(x.login)} `}${fuAgo(x.at)}</b>${mdHtml(x.body)}</div>`).join('') || '<p class="fu-none">No reply.</p>'}
+        ${f.commits.length ? `<ul class="fu-commits">${f.commits.map(c => `<li><a href="${repoUrl}/commit/${esc(c.sha)}" target="_blank" rel="noopener"><code>${esc(c.sha)}</code></a> ${esc(c.subject)}</li>`).join('')}</ul>` : `<p class="fu-none">No commits ${f.path ? 'touch this file' : 'since'}.</p>`}</div></div>
+      <div class="fu-row"><span class="fu-k">${A().toLowerCase()} now</span><div class="fu-v">${p ? mdHtml(p.evidence) : '<p class="fu-none">Not checked yet.</p>'}</div></div>
+    </details>`;
+  }).join('')}</div>`;
+}
 const priorSum = prior => prior?.length ? `, ${prior.filter(p => p.status === 'resolved' || p.status === 'withdrawn').length}/${prior.length} earlier points closed` : '';
 // A review you posted before starting over. Read-only: it's on GitHub now.
 const passCard = (p, i) => `<details class="decision pass"><summary><span class="d-stage">review ${i + 1}</span>
-    <span class="d-what">posted ${new Date(p.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${p.head ? ` on ${p.head.slice(0, 7)}` : ''}, ${p.posted.map(x => `${VERDICT_WORD[x.verdict]}, ${plural(x.comments.length, 'comment')}`).join(' + ')}</span></summary>
+    <span class="d-what">posted ${new Date(p.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${p.head ? ` on ${p.head.slice(0, 7)}` : ''}, ${p.posted.map(x => `${VERDICT_WORD[x.verdict]}, ${plural(x.comments.length, 'comment')}${x.resolved?.length ? `, resolved ${plural(x.resolved.length, 'thread')}` : ''}`).join(' + ')}</span></summary>
   <div class="d-body">${p.posted.map(x => `${mdHtml(x.summary)}${x.comments.map(c => `<div class="dc-comment"><code class="where">${esc(c.path)}:${c.line}</code>${mdHtml(c.body)}</div>`).join('')}`).join('<hr>')}
     ${p.findings?.prior?.length ? `<h4>earlier points</h4>${priorList(p.findings.prior)}` : ''}</div></details>`;
 const VERDICT_WORD = { APPROVE: 'approve', COMMENT: 'comment', REQUEST_CHANGES: 'request changes' };
@@ -1067,11 +1122,11 @@ function decisionCard(r, s, approvedJustNow) {
   const shut = r.gh && r.gh.state !== 'OPEN';
   const canEdit = !r.busy && !shut && (s !== 'draft' || r.stage === 'posted');
   const [what, body] = {
-    plan: p => [`${p.mode === 'adversarial' ? `${A()}, challenged by ${B()}` : `${A()} on its own`}, ${plural(p.approach.length, 'step')}`,
-      `${mdHtml(p.understanding)}<h4>steps</h4><ol>${p.approach.map(a => `<li>${inl(a)}</li>`).join('')}</ol>
+    plan: p => [`${p.mode === 'adversarial' ? `${A()}, challenged by ${B()}` : `${A()} on its own`}, ${plural(p.approach.length, 'step')}${priorSum(p.prior)}`,
+      `${mdHtml(p.understanding)}${r.passes?.length ? `<h4>since your last review</h4>${followups(r, p.prior)}` : ''}<h4>steps</h4><ol>${p.approach.map(a => `<li>${inl(a)}</li>`).join('')}</ol>
        ${p.guidelines.length ? `<h4>guidelines</h4><ul>${p.guidelines.map(g => `<li>${inl(g)}</li>`).join('')}</ul>` : ''}<h4>why this mode</h4>${mdHtml(p.mode_reason)}`],
     findings: f => [`${VERDICT_WORD[f.verdict]}, ${f.problems.length ? plural(f.problems.length, 'problem') : 'nothing to raise'}${priorSum(f.prior)}${r.rounds.length ? `, ${plural(r.rounds.length, 'round')} with ${B()}` : ''}`,
-      `${mdHtml(f.summary)}${f.prior?.length ? `<h4>since your last review</h4>${priorList(f.prior)}` : ''}${f.problems.map(p => `<div class="problem" data-sev="${p.severity}"><div class="problem-top"><span class="sev">${p.severity}</span><b>${inl(p.title)}</b></div>${where(p)}${mdHtml(p.proposal)}</div>`).join('')}
+      `${mdHtml(f.summary)}${f.prior?.length ? `<h4>since your last review</h4>${followups(r, f.prior)}` : ''}${f.problems.map(p => `<div class="problem" data-sev="${p.severity}"><div class="problem-top"><span class="sev">${p.severity}</span><b>${inl(p.title)}</b></div>${where(p)}${mdHtml(p.proposal)}</div>`).join('')}
        <h4>way forward</h4>${mdHtml(f.way_forward)}`],
     draft: d => [`${VERDICT_WORD[d.verdict]}, ${plural(d.comments.length, 'inline comment')}`,
       `${mdHtml(d.summary)}${d.comments.map(c => `<div class="dc-comment"><code class="where">${esc(c.path)}:${c.line}</code>${mdHtml(c.body)}</div>`).join('')}`],
@@ -1296,6 +1351,7 @@ async function postIt() {
         <div class="ghr-comment"><div class="ghr-comment-head"><b>You</b> <span>commented on line ${c.line}</span></div>
           <div class="markdown-body" data-line-text="${esc(c.code.at(-1)?.[1] ?? '')}">${c.html}</div></div></div>`).join('')}
     </div>
+    ${d.resolve?.length ? `<details class="post-mem" open><summary>Also resolves ${plural(d.resolve.length, 'earlier thread')}</summary><ul>${d.resolve.map(n => r.followups[n - 1]).map(f => `<li><code>${esc(f.path)}:${f.line}</code></li>`).join('')}</ul></details>` : ''}
     ${mem.length ? `<details class="post-mem"><summary>Also saved to memory (${mem.length})</summary><ul>${mem.map(m => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}`;
     // GitHub shows ```suggestion blocks as a diff of the commented line, so do the same.
     $$('#post-preview pre[lang="suggestion"]').forEach(pre => {

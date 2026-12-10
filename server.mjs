@@ -53,8 +53,20 @@ const TLDR = {
   },
 };
 const TLDR_SCHEMA = { type: 'object', required: ['tldr'], properties: { tldr: TLDR } };
+const PRIOR = {
+  type: 'array', description: 'Re-reviews only: one entry per follow-up #n from the earlier review, saying where it stands now. Empty on a first review',
+  items: {
+    type: 'object', required: ['n', 'point', 'status', 'evidence'],
+    properties: {
+      n: { type: 'integer', description: 'The follow-up number, #n' },
+      point: { type: 'string', description: 'The earlier point, in a few words' },
+      status: { enum: ['resolved', 'partly', 'unresolved', 'withdrawn'], description: 'withdrawn: you no longer think it was right, or the author convinced you' },
+      evidence: { type: 'string', description: 'What you think now, from the code rather than their reply: where and how it was (or wasn\'t) fixed' },
+    },
+  },
+};
 const PLAN_SCHEMA = {
-  type: 'object', required: ['tldr', 'understanding', 'guidelines', 'approach', 'mode', 'mode_reason'],
+  type: 'object', required: ['tldr', 'understanding', 'guidelines', 'approach', 'mode', 'mode_reason', 'prior'],
   properties: {
     tldr: TLDR,
     understanding: { type: 'string', description: 'What the PR does and why, in 2-4 sentences' },
@@ -62,6 +74,7 @@ const PLAN_SCHEMA = {
     approach: { ...strs, description: 'Ordered steps you will take to review it: what to check, where, and why' },
     mode: { enum: ['claude', 'adversarial'] },
     mode_reason: str,
+    prior: PRIOR,
   },
 };
 const FINDINGS_SCHEMA = {
@@ -85,17 +98,7 @@ const FINDINGS_SCHEMA = {
     way_forward: { type: 'string', description: 'What should happen next with this PR' },
     verdict: { enum: ['APPROVE', 'COMMENT', 'REQUEST_CHANGES'] },
     notes: { type: 'string', description: 'What you checked, doubts, and replies to the adversarial reviewer' },
-    prior: {
-      type: 'array', description: 'Re-reviews only: every point from the previous review and whether it is now resolved. Empty on a first review',
-      items: {
-        type: 'object', required: ['point', 'status', 'evidence'],
-        properties: {
-          point: { type: 'string', description: 'The earlier point, in a few words' },
-          status: { enum: ['resolved', 'partly', 'unresolved', 'withdrawn'], description: 'withdrawn: you no longer think it was right' },
-          evidence: { type: 'string', description: 'Where and how you checked, e.g. the commit or line that fixes it' },
-        },
-      },
-    },
+    prior: PRIOR,
   },
 };
 const DRAFT_SCHEMA = {
@@ -214,6 +217,45 @@ ${posts}
 The findings behind it:
 ${J(p.findings?.problems || [])}`;
 };
+// For a re-review: each thing we asked last time, what the author said back, and the commits since that touch it.
+// Facts come from GitHub and git, not the agent, so they can't be made up.
+async function followups(r) {
+  const p = lastPass(r), R = `repos/${r.owner}/${r.repo}`, since = Math.min(...p.posted.map(x => x.at));
+  const lines = async a => (await sh('gh', ['api', '--paginate', a, '--jq', '.[]'])).split('\n').filter(Boolean).map(l => JSON.parse(l));
+  me ||= (await sh('gh', ['api', 'user', '--jq', '.login'])).trim();
+  const [threads, talk, reviews, convs] = await Promise.all([lines(`${R}/pulls/${r.n}/comments`), lines(`${R}/issues/${r.n}/comments`), lines(`${R}/pulls/${r.n}/reviews`), reviewThreads(r)]);
+  const ids = new Set(p.posted.map(x => x.review).filter(Boolean));
+  const ours = threads.filter(c => !c.in_reply_to_id && c.user.login === me && (ids.size ? ids.has(c.pull_request_review_id) : Date.parse(c.created_at) >= since - 6e4));
+  const reply = c => ({ login: c.user.login, body: c.body, at: c.created_at });
+  const range = r.sinceRef ? [`${r.sinceRef}..HEAD`] : [`--since=${new Date(since).toISOString()}`, 'HEAD'];
+  const commits = async (...paths) => (await sh('git', ['log', '--format=%h%x09%s', ...range, '--', ...paths], { cwd: r.dir })).split('\n').filter(Boolean).map(l => { const [sha, ...m] = l.split('\t'); return { sha, subject: m.join('\t') }; });
+  const asked = p.posted.flatMap(x => x.comments);
+  const items = [{ path: '', line: 0, body: p.posted.map(x => x.summary).join('\n\n'),
+    replies: [...talk, ...reviews.filter(v => v.body)].filter(c => c.user.login !== me && Date.parse(c.created_at || c.submitted_at) > since).map(c => reply({ ...c, created_at: c.created_at || c.submitted_at })),
+    commits: await commits() }];
+  for (const c of asked) {
+    const gh = ours.find(o => o.path === c.path && (o.line ?? o.original_line) === Number(c.line)) || ours.find(o => o.path === c.path && o.body.trim() === c.body.trim());
+    const conv = gh && convs.find(t => t.first === gh.id);
+    items.push({ path: c.path, line: Number(c.line), body: c.body, url: gh?.html_url, thread: conv?.id, resolved: !!conv?.isResolved,
+      replies: gh ? threads.filter(t => t.in_reply_to_id === gh.id && t.user.login !== me).map(reply) : [], commits: await commits(c.path) });
+  }
+  return items;
+}
+// GitHub's resolve button lives on review threads, which only GraphQL exposes.
+// ponytail: first 100 threads; paginate if a PR ever has more.
+async function reviewThreads(r) {
+  const q = 'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}';
+  const d = JSON.parse(await sh('gh', ['api', 'graphql', '-f', `query=${q}`, '-F', `o=${r.owner}`, '-F', `r=${r.repo}`, '-F', `n=${r.n}`]));
+  return d.data.repository.pullRequest.reviewThreads.nodes.map(t => ({ id: t.id, isResolved: t.isResolved, first: t.comments.nodes[0]?.databaseId }));
+}
+// Threads worth closing: the agent says the point is resolved (or it was wrong), and it's still open on GitHub.
+const resolvable = (r, prior = r.findings?.prior) => (r.followups || []).map((f, i) => ({ ...f, n: i + 1 }))
+  .filter(f => f.thread && !f.resolved && ['resolved', 'withdrawn'].includes(prior?.find(p => p.n === f.n)?.status)).map(f => f.n);
+const followupText = r => r.followups?.length ? `Follow-ups from the earlier review. For each one: what we asked, what came back, and the commits since that touch it.
+${r.followups.map((f, i) => `#${i + 1} ${f.path ? `${f.path}:${f.line}` : '(the review summary)'}
+  We asked: ${f.body.replace(/\n+/g, ' ').slice(0, 600)}
+  Replies: ${f.replies.length ? f.replies.map(x => `@${x.login}: ${x.body.replace(/\n+/g, ' ').slice(0, 400)}`).join(' | ') : 'none'}
+  Commits: ${f.commits.length ? f.commits.map(c => `${c.sha} ${c.subject}`).join('; ') : 'none'}`).join('\n')}` : '';
 const known = r => `What we know about @${r.pr.author.login} from past reviews:
 ${read(personFile(r.pr.author.login)) || '(nothing yet)'}
 
@@ -433,7 +475,11 @@ async function plan(r) {
   else await sh('git', ['fetch', 'origin'], { cwd: r.dir });
   await sh('gh', ['pr', 'checkout', r.n, '--force'], { cwd: r.dir });
 
-  if (lastPass(r)) r.sinceRef = lastPass(r).head && await sh('git', ['merge-base', '--is-ancestor', lastPass(r).head, 'HEAD'], { cwd: r.dir }).then(() => lastPass(r).head, () => '');
+  if (lastPass(r)) {
+    r.sinceRef = lastPass(r).head && await sh('git', ['merge-base', '--is-ancestor', lastPass(r).head, 'HEAD'], { cwd: r.dir }).then(() => lastPass(r).head, () => '');
+    log(r, '💬 Reading replies and commits since your review');
+    try { r.followups = await followups(r); } catch (e) { r.followups = []; log(r, `⚠️ Couldn't read the replies: ${e.message}`); }
+  }
   log(r, '🔗 Looking for related PRs');
   await relate(r);
   const author = r.pr.author.login;
@@ -449,7 +495,10 @@ ${relatedText(r)}
 
 ${priorText(r)}
 
+${followupText(r)}
+
 STAGE 1, PLAN ONLY. Don't review yet.${lastPass(r) ? `
+In \`prior\`, give one entry per follow-up #n${r.followups?.length ? '' : ' (number the earlier points yourself, starting at 1)'}: check the code now and say where it stands. Their reply is a claim, not proof.`: ' Leave `prior` empty: this is a first review.'}${lastPass(r) ? `
 Because this is a re-review, the plan must (a) check every earlier point is actually resolved, not just touched, and (b) review the new commits for problems and side effects, including on code they didn't change (callers, tests, migrations, config). Earlier points that were fine to leave stay closed.` : ''}
 1. Find and read the repo's guidelines: CLAUDE.md, AGENTS.md, CONTRIBUTING.md, .github/ (PR templates, CODEOWNERS, instructions), style guides in docs/, lint configs. List the rules that matter for this PR.
 2. Skim the change (\`git diff --stat origin/${r.pr.baseRefName}...HEAD\`, then the diff) well enough to understand it.
@@ -487,10 +536,12 @@ ${J(approvedPlan)}
 STAGE 2, FINDINGS. Carry out the plan against \`git diff origin/${r.pr.baseRefName}...HEAD\` and the surrounding code.
 Write up the problems you found and a proposed fix for each, plus the way forward for the PR. This is for me, not the author yet,
 so be precise and give evidence. Only include problems worth the author's time.${lastPass(r) ? `
-This is a re-review. In \`prior\`, list every point from the earlier review with its status and evidence. A point that's still open, or only partly fixed, goes in \`problems\` too.
+This is a re-review. In \`prior\`, give one entry per follow-up #n with its status and evidence, updated from the plan's now that you've reviewed properly. A point that's still open, or only partly fixed, goes in \`problems\` too.
 Also look hard for side effects of the new commits: fixes that break something else, behaviour changes the author didn't mention, missing tests for the fix.
 
-${priorText(r)}` : ' Leave `prior` empty: this is a first review.'}`, FINDINGS_SCHEMA));
+${priorText(r)}
+
+${followupText(r)}` : ' Leave `prior` empty: this is a first review.'}`, FINDINGS_SCHEMA));
   if (mode === 'adversarial') await adversarial(r);
   log(r, '📋 Findings ready. Keep or drop problems, tweak the proposals, then approve.');
 }
@@ -507,11 +558,12 @@ STAGE 3, DRAFT. Turn them into the GitHub review, in my style.
 - Anything not line-specific goes in the summary, along with the way forward.${lastPass(r) ? `
 - This is a follow-up to my earlier review. Say briefly what's been fixed (thank them). Re-raise only what's still open, and say it was raised before. Don't repeat resolved points.` : ''}
 ${memoryRules(r)}`, DRAFT_SCHEMA));
+  if (r.followups?.length) set(r, 'draft', { ...r.draft, resolve: resolvable(r) }); // which earlier threads posting will resolve; you can change it
   log(r, '✍️ Draft ready. Polish it and post.');
 }
 
-async function post(r, { verdict, summary, comments, memory }) {
-  await sh('gh', ['api', `repos/${r.owner}/${r.repo}/pulls/${r.n}/reviews`, '-X', 'POST', '--input', '-'], {
+async function post(r, { verdict, summary, comments, memory, resolve = [] }) {
+  const posted = await sh('gh', ['api', `repos/${r.owner}/${r.repo}/pulls/${r.n}/reviews`, '-X', 'POST', '--input', '-'], {
     input: JSON.stringify({
       commit_id: r.pr.headRefOid, event: verdict, body: summary,
       comments: comments.map(c => ({ path: c.path, line: Number(c.line), side: 'RIGHT', body: c.body })),
@@ -529,8 +581,18 @@ async function post(r, { verdict, summary, comments, memory }) {
   const scoped = memory.author.map(n => /^\[[^\]]+\] /.test(n.trim()) ? n : `[${r.owner}/${r.repo}] ${n.trim()}`);
   append(personFile(r.pr.author.login), `@${r.pr.author.login}`, scoped);
   append(repoFile(r), `${r.owner}/${r.repo}`, memory.repo);
-  r.draft = { verdict, summary, comments, memory };
-  (r.posted ||= []).push({ at: Date.now(), head: r.pr.headRefOid, verdict, summary, comments }); // every review you posted, follow-ups too
+  // Then close the earlier threads you ticked. A failure here doesn't undo the review, it's just logged.
+  const closed = [];
+  for (const n of resolve) {
+    const f = r.followups?.[n - 1]; if (!f?.thread || f.resolved) continue;
+    try {
+      await sh('gh', ['api', 'graphql', '-f', 'query=mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}', '-f', `id=${f.thread}`]);
+      f.resolved = true; closed.push(n);
+    } catch (e) { log(r, `⚠️ Couldn't resolve the thread on ${f.path}:${f.line}: ${e.message}`); }
+  }
+  if (closed.length) log(r, `✅ Resolved ${closed.length} earlier thread${closed.length === 1 ? '' : 's'}`);
+  r.draft = { verdict, summary, comments, memory, resolve };
+  (r.posted ||= []).push({ at: Date.now(), head: r.pr.headRefOid, review: JSON.parse(posted || '{}').id, verdict, summary, comments, resolved: closed }); // every review you posted, follow-ups too
   r.stage = 'posted';
   log(r, '🚀 Review posted and memory updated');
 }
