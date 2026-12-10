@@ -257,6 +257,13 @@
   .d-body h4 { font-family: var(--mono); font-size: var(--t-sm); font-stretch: 87.5%; font-weight: 500; color: var(--faint); margin: var(--s4) 0 var(--s1); }
   .d-body h4::before { content: '// '; }
   .d-body ol, .d-body ul { padding-left: 1.3em; margin: 0; } .d-body .problem { margin: var(--s3) 0; }
+  .decision.pass { border-style: dashed; } .decision.pass .d-stage { color: var(--dim); } .decision.pass .d-stage::after { content: ''; }
+  /* a re-review: each point from last time, and where it stands */
+  .prior { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+  .prior li { display: grid; grid-template-columns: 11ch 1fr; gap: var(--s3); align-items: baseline; }
+  .prior .st { font-family: var(--mono); font-size: var(--t-xs); font-stretch: 87.5%; }
+  .prior .st.resolved { color: var(--ok); } .prior .st.partly { color: var(--major); } .prior .st.unresolved { color: var(--blocker); } .prior .st.withdrawn { color: var(--faint); }
+  .prior .ev { display: block; color: var(--faint); font-size: var(--t-xs); } .prior .ev code { font-size: inherit; }
   .dc-comment { margin: var(--s3) 0; } .dc-comment .where { font-size: var(--t-xs); }
   .working { border-color: color-mix(in srgb, var(--claude) 35%, var(--rule)); }
   .w-head { display: flex; align-items: baseline; gap: var(--s3); } .w-head h2 { flex: 1; }
@@ -695,8 +702,10 @@ function applyFilters() {
 
 async function start(url, fresh) { const { id } = await api('reviews', 'POST', { url, fresh }); open_(id); }
 async function startOver() {
-  if (!confirm('Start this review over on the latest commits? It begins again from a new plan. The old one stays in your backup history.')) return;
-  await start(r.url, true); toast('Starting over on the latest commits');
+  const again = r.stage === 'posted';
+  if (!confirm(again ? `Re-review the latest commits? ${A()} picks up from the review you posted, checks every point was resolved and looks for side effects. Your posted review stays on the page.`
+    : 'Start this review over on the latest commits? It begins again from a new plan. The old attempt stays in your backup history.')) return;
+  await start(r.url, true); toast(again ? 'Re-reviewing the latest commits' : 'Starting over on the latest commits');
 }
 function open_(id) { current = id; location.hash = id; renderedKey = null; chatKey = null; $('#main').innerHTML = ''; tick().then(loadGithub); }
 
@@ -900,6 +909,7 @@ const editors = {
       <p class="hint">This is for you, not the author. Drop anything you don't want raised, and tweak the fixes.</p>
       <h4>summary</h4>
       ${hlArea(f.summary, 'id="summary" rows="5" aria-label="Summary"')}
+      ${f.prior?.length ? `<h4>since your last review</h4>${priorList(f.prior)}` : ''}
       <h4>${f.problems.length ? plural(f.problems.length, 'problem') : 'problems'}</h4>
       ${f.problems.map((p, i) => `<div class="problem" data-i="${i}" data-sev="${p.severity}">
           <div class="problem-top"><span class="sev">${p.severity}</span><b>${inl(p.title)}</b>${drop("don't raise")}</div>
@@ -1022,7 +1032,7 @@ async function tick() {
   if (key !== renderedKey) {
     renderedKey = key;
     const upto = moving ? si + 1 : si;
-    $('#decided').innerHTML = STAGES.slice(0, upto).filter(s => s !== 'posted' && r[s]).map(s => decisionCard(r, s, moving && s === r.stage)).join('');
+    $('#decided').innerHTML = (r.passes || []).map(passCard).join('') + STAGES.slice(0, upto).filter(s => s !== 'posted' && r[s]).map(s => decisionCard(r, s, moving && s === r.stage)).join('');
     $('#stage').hidden = moving || !hasOutput;
     if (!moving && hasOutput) $('#stage').innerHTML = editors[r.stage].render(r);
   }
@@ -1033,7 +1043,7 @@ async function tick() {
   const shut = r.gh && r.gh.state !== 'OPEN';
   $('#voice-banner').innerHTML = shut ? `<div class="banner calm"><span>This PR is ${r.gh.state.toLowerCase()} on GitHub, so there's nothing left to do here.</span></div>`
     : rerequested(r) && !busy ? `<div class="banner"><span>🔁 @${esc(r.pr.author.login)} asked you for a re-review.</span>
-    <span class="banner-acts"><button class="btn quiet act" onclick="redraft()">follow up on your review</button><button class="btn go act" onclick="startOver()">start over on the latest commits</button></span></div>`
+    <span class="banner-acts"><button class="btn quiet act" onclick="redraft()">follow up on your review</button><button class="btn go act" onclick="startOver()">re-review the latest commits</button></span></div>`
     : r.voiceStale && !shut ? `<div class="banner"><span>✍️ You've changed your voice since this draft was written.</span>
     <button class="btn go act" onclick="act('revoice')">rewrite in new voice</button></div>` : '';
   $$('.act').forEach(b => (b.disabled = busy));
@@ -1041,6 +1051,15 @@ async function tick() {
 }
 
 // ---------- what was decided, what's happening ----------
+// Each earlier point and whether the new commits resolved it.
+const ST = { resolved: '✓ resolved', partly: '◐ partly', unresolved: '✗ still open', withdrawn: '– withdrawn' };
+const priorList = prior => prior?.length ? `<ul class="prior">${prior.map(p => `<li><span class="st ${p.status}">${ST[p.status] || p.status}</span><span>${inl(p.point)}<span class="ev">${inl(p.evidence)}</span></span></li>`).join('')}</ul>` : '';
+const priorSum = prior => prior?.length ? `, ${prior.filter(p => p.status === 'resolved' || p.status === 'withdrawn').length}/${prior.length} earlier points closed` : '';
+// A review you posted before starting over. Read-only: it's on GitHub now.
+const passCard = (p, i) => `<details class="decision pass"><summary><span class="d-stage">review ${i + 1}</span>
+    <span class="d-what">posted ${new Date(p.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${p.head ? ` on ${p.head.slice(0, 7)}` : ''}, ${p.posted.map(x => `${VERDICT_WORD[x.verdict]}, ${plural(x.comments.length, 'comment')}`).join(' + ')}</span></summary>
+  <div class="d-body">${p.posted.map(x => `${mdHtml(x.summary)}${x.comments.map(c => `<div class="dc-comment"><code class="where">${esc(c.path)}:${c.line}</code>${mdHtml(c.body)}</div>`).join('')}`).join('<hr>')}
+    ${p.findings?.prior?.length ? `<h4>earlier points</h4>${priorList(p.findings.prior)}` : ''}</div></details>`;
 const VERDICT_WORD = { APPROVE: 'approve', COMMENT: 'comment', REQUEST_CHANGES: 'request changes' };
 const TRANSIT = { reviewing: 'findings', codex: 'findings', drafting: 'draft', posting: 'posted' }; // status → the stage being made
 const since = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`; };
@@ -1051,8 +1070,8 @@ function decisionCard(r, s, approvedJustNow) {
     plan: p => [`${p.mode === 'adversarial' ? `${A()}, challenged by ${B()}` : `${A()} on its own`}, ${plural(p.approach.length, 'step')}`,
       `${mdHtml(p.understanding)}<h4>steps</h4><ol>${p.approach.map(a => `<li>${inl(a)}</li>`).join('')}</ol>
        ${p.guidelines.length ? `<h4>guidelines</h4><ul>${p.guidelines.map(g => `<li>${inl(g)}</li>`).join('')}</ul>` : ''}<h4>why this mode</h4>${mdHtml(p.mode_reason)}`],
-    findings: f => [`${VERDICT_WORD[f.verdict]}, ${f.problems.length ? plural(f.problems.length, 'problem') : 'nothing to raise'}${r.rounds.length ? `, ${plural(r.rounds.length, 'round')} with ${B()}` : ''}`,
-      `${mdHtml(f.summary)}${f.problems.map(p => `<div class="problem" data-sev="${p.severity}"><div class="problem-top"><span class="sev">${p.severity}</span><b>${inl(p.title)}</b></div>${where(p)}${mdHtml(p.proposal)}</div>`).join('')}
+    findings: f => [`${VERDICT_WORD[f.verdict]}, ${f.problems.length ? plural(f.problems.length, 'problem') : 'nothing to raise'}${priorSum(f.prior)}${r.rounds.length ? `, ${plural(r.rounds.length, 'round')} with ${B()}` : ''}`,
+      `${mdHtml(f.summary)}${f.prior?.length ? `<h4>since your last review</h4>${priorList(f.prior)}` : ''}${f.problems.map(p => `<div class="problem" data-sev="${p.severity}"><div class="problem-top"><span class="sev">${p.severity}</span><b>${inl(p.title)}</b></div>${where(p)}${mdHtml(p.proposal)}</div>`).join('')}
        <h4>way forward</h4>${mdHtml(f.way_forward)}`],
     draft: d => [`${VERDICT_WORD[d.verdict]}, ${plural(d.comments.length, 'inline comment')}`,
       `${mdHtml(d.summary)}${d.comments.map(c => `<div class="dc-comment"><code class="where">${esc(c.path)}:${c.line}</code>${mdHtml(c.body)}</div>`).join('')}`],

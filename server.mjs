@@ -65,7 +65,7 @@ const PLAN_SCHEMA = {
   },
 };
 const FINDINGS_SCHEMA = {
-  type: 'object', required: ['tldr', 'summary', 'problems', 'way_forward', 'verdict', 'notes'],
+  type: 'object', required: ['tldr', 'summary', 'problems', 'way_forward', 'verdict', 'notes', 'prior'],
   properties: {
     tldr: { ...TLDR, description: 'The overview again, with worries now based on what you actually found' },
     summary: { type: 'string', description: 'Overall assessment, written for the user (not the author)' },
@@ -85,6 +85,17 @@ const FINDINGS_SCHEMA = {
     way_forward: { type: 'string', description: 'What should happen next with this PR' },
     verdict: { enum: ['APPROVE', 'COMMENT', 'REQUEST_CHANGES'] },
     notes: { type: 'string', description: 'What you checked, doubts, and replies to the adversarial reviewer' },
+    prior: {
+      type: 'array', description: 'Re-reviews only: every point from the previous review and whether it is now resolved. Empty on a first review',
+      items: {
+        type: 'object', required: ['point', 'status', 'evidence'],
+        properties: {
+          point: { type: 'string', description: 'The earlier point, in a few words' },
+          status: { enum: ['resolved', 'partly', 'unresolved', 'withdrawn'], description: 'withdrawn: you no longer think it was right' },
+          evidence: { type: 'string', description: 'Where and how you checked, e.g. the commit or line that fixes it' },
+        },
+      },
+    },
   },
 };
 const DRAFT_SCHEMA = {
@@ -190,6 +201,19 @@ const memoryRules = r => `- memory: notes for whoever reviews the NEXT PR. Keep 
   - repo = architecture facts, hidden dependencies, areas that break together, review gotchas.
 
 ${known(r)}`;
+// A re-review starts from the last one: what was posted, and the commit it was posted on.
+const lastPass = r => r.passes?.at(-1);
+const priorText = r => {
+  const p = lastPass(r); if (!p) return '';
+  const posts = p.posted.map((x, i) => `${p.posted.length > 1 ? `Review ${i + 1}` : 'The review'} (${x.verdict}):\n${x.summary}\n${x.comments.map(c => `- ${c.path}:${c.line}: ${c.body}`).join('\n')}`).join('\n\n');
+  const since = r.sinceRef ? `\`git diff ${r.sinceRef}...HEAD\` shows what changed since (\`git log ${r.sinceRef}..HEAD\` for the commits)` : 'The earlier commit is gone (force-push?), so compare against the whole diff';
+  return `THIS IS A RE-REVIEW (pass ${r.passes.length + 1}). The author was asked to address an earlier review, posted on ${p.head?.slice(0, 7) || 'an earlier commit'}. ${since}.
+What was posted then:
+${posts}
+
+The findings behind it:
+${J(p.findings?.problems || [])}`;
+};
 const known = r => `What we know about @${r.pr.author.login} from past reviews:
 ${read(personFile(r.pr.author.login)) || '(nothing yet)'}
 
@@ -369,7 +393,10 @@ Try to break the findings:
 - "drop": a problem that's true but not worth the author's time.
 - "missed": a real problem the findings missed (bugs, edge cases, security, perf, guideline violations). No style nitpicks.
 Also challenge the verdict and way forward if they're wrong.
-Set agree=true only if nothing material is left to change. Use line 0 when a point isn't about a specific line.
+Set agree=true only if nothing material is left to change. Use line 0 when a point isn't about a specific line.${lastPass(r) ? `
+
+This is a re-review. Check the "prior" statuses: call it "wrong" if a point marked resolved isn't, and "missed" for side effects of the new commits.
+${priorText(r)}` : ''}
 
 Findings (the "notes" field is ${nameOf(r.provider)}'s reply to your earlier points, if any):
 ${J(r.findings)}`;
@@ -406,6 +433,7 @@ async function plan(r) {
   else await sh('git', ['fetch', 'origin'], { cwd: r.dir });
   await sh('gh', ['pr', 'checkout', r.n, '--force'], { cwd: r.dir });
 
+  if (lastPass(r)) r.sinceRef = lastPass(r).head && await sh('git', ['merge-base', '--is-ancestor', lastPass(r).head, 'HEAD'], { cwd: r.dir }).then(() => lastPass(r).head, () => '');
   log(r, '🔗 Looking for related PRs');
   await relate(r);
   const author = r.pr.author.login;
@@ -419,7 +447,10 @@ ${known(r)}
 
 ${relatedText(r)}
 
-STAGE 1, PLAN ONLY. Don't review yet.
+${priorText(r)}
+
+STAGE 1, PLAN ONLY. Don't review yet.${lastPass(r) ? `
+Because this is a re-review, the plan must (a) check every earlier point is actually resolved, not just touched, and (b) review the new commits for problems and side effects, including on code they didn't change (callers, tests, migrations, config). Earlier points that were fine to leave stay closed.` : ''}
 1. Find and read the repo's guidelines: CLAUDE.md, AGENTS.md, CONTRIBUTING.md, .github/ (PR templates, CODEOWNERS, instructions), style guides in docs/, lint configs. List the rules that matter for this PR.
 2. Skim the change (\`git diff --stat origin/${r.pr.baseRefName}...HEAD\`, then the diff) well enough to understand it.
 3. Propose how you'll tackle the review: what you'll check, where, and why. Use what we know about the author and repo.
@@ -455,7 +486,11 @@ ${J(approvedPlan)}
 
 STAGE 2, FINDINGS. Carry out the plan against \`git diff origin/${r.pr.baseRefName}...HEAD\` and the surrounding code.
 Write up the problems you found and a proposed fix for each, plus the way forward for the PR. This is for me, not the author yet,
-so be precise and give evidence. Only include problems worth the author's time.`, FINDINGS_SCHEMA));
+so be precise and give evidence. Only include problems worth the author's time.${lastPass(r) ? `
+This is a re-review. In \`prior\`, list every point from the earlier review with its status and evidence. A point that's still open, or only partly fixed, goes in \`problems\` too.
+Also look hard for side effects of the new commits: fixes that break something else, behaviour changes the author didn't mention, missing tests for the fix.
+
+${priorText(r)}` : ' Leave `prior` empty: this is a first review.'}`, FINDINGS_SCHEMA));
   if (mode === 'adversarial') await adversarial(r);
   log(r, '📋 Findings ready. Keep or drop problems, tweak the proposals, then approve.');
 }
@@ -469,7 +504,8 @@ ${J(approvedFindings)}
 
 STAGE 3, DRAFT. Turn them into the GitHub review, in my style.
 - Each line-specific problem becomes an inline comment on that line (it must be a line shown in the diff, in the NEW file). Use the proposal as the suggested fix, with a \`\`\`suggestion block when it's small.
-- Anything not line-specific goes in the summary, along with the way forward.
+- Anything not line-specific goes in the summary, along with the way forward.${lastPass(r) ? `
+- This is a follow-up to my earlier review. Say briefly what's been fixed (thank them). Re-raise only what's still open, and say it was raised before. Don't repeat resolved points.` : ''}
 ${memoryRules(r)}`, DRAFT_SCHEMA));
   log(r, '✍️ Draft ready. Polish it and post.');
 }
@@ -493,8 +529,19 @@ async function post(r, { verdict, summary, comments, memory }) {
   const scoped = memory.author.map(n => /^\[[^\]]+\] /.test(n.trim()) ? n : `[${r.owner}/${r.repo}] ${n.trim()}`);
   append(personFile(r.pr.author.login), `@${r.pr.author.login}`, scoped);
   append(repoFile(r), `${r.owner}/${r.repo}`, memory.repo);
+  r.draft = { verdict, summary, comments, memory };
+  (r.posted ||= []).push({ at: Date.now(), head: r.pr.headRefOid, verdict, summary, comments }); // every review you posted, follow-ups too
   r.stage = 'posted';
   log(r, '🚀 Review posted and memory updated');
+}
+
+// Starting over keeps what you posted: the old pass is filed away and the next one builds on it.
+// Starting over before posting anything just discards the attempt (the backup still has it).
+function archive(old) {
+  if (!old) return [];
+  const posted = old.posted || (old.stage === 'posted' && old.draft ? [{ at: old.since, head: old.pr?.headRefOid, ...old.draft }] : []); // reviews from before we kept these
+  if (!posted.length) return old.passes || [];
+  return [...(old.passes || []), { at: posted.at(-1).at, head: posted.at(-1).head, title: old.pr?.title, plan: old.plan, findings: old.findings, rounds: old.rounds, posted }];
 }
 
 // ---- HTTP ----
@@ -574,10 +621,13 @@ ${files.map(f => `=== ${f} ===\n${before[f]}`).join('\n\n')}`, TIDY_SCHEMA, { sy
       if (!m) return json(res, 400, { error: 'Not a GitHub PR link' });
       const [, owner, repo, n] = m, rid = safe(`${owner}__${repo}__${n}`);
       if (reviews[rid] && (!fresh || reviews[rid].busy)) return json(res, 200, { id: rid }); // never throw away a review unless you asked to start over
-      if (reviews[rid]) log(reviews[rid], '🔁 Starting over'); // the backup keeps the old one
+      const old = reviews[rid], passes = archive(old);
       const nr = reviews[rid] = { id: rid, owner, repo, n, url: `https://github.com/${owner}/${repo}/pull/${n}`, dir: path.join(WORK, rid),
         provider: agents().pr, adversary: agents().adversarial,
-        session: crypto.randomUUID(), turns: 0, log: [], chat: [], rounds: [], live: [], stage: 'plan', status: 'queued' };
+        session: crypto.randomUUID(), turns: 0, log: [], chat: [], rounds: [], live: [], stage: 'plan', status: 'queued', passes };
+      // A re-review carries on the same conversation, so the reviewer remembers the first pass.
+      if (passes.length && old.session) Object.assign(nr, { provider: old.provider, session: old.session, thread: old.thread, turns: old.turns, chat: old.chat || [], log: [...old.log] });
+      if (old) log(nr, passes.length ? `🔁 Re-review ${passes.length + 1}: starting from what you posted` : '🔁 Starting over');
       nr.agents = idleAgents(nr);
       task(nr, 'planning', () => plan(nr));
       return json(res, 200, { id: rid });
