@@ -280,6 +280,7 @@
   .side-top.lifted { box-shadow: 0 8px 16px -8px rgba(0, 0, 0, .7); border-bottom-color: var(--rule-2); }
   .post-err { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border: 1px solid color-mix(in srgb, var(--blocker) 45%, transparent); border-radius: var(--r); color: var(--blocker); font-size: var(--t-small); }
   .btn.working { cursor: progress; animation: pulse 1.1s ease-in-out infinite; }
+  .banner-acts { display: flex; gap: var(--s2); flex-wrap: wrap; }
   .banner.calm { color: var(--dim); border-color: var(--rule-2); background: var(--panel); }
 
   /* home: the desk chat */
@@ -367,11 +368,28 @@
   #rounds:empty { display: none; } /* else its flex gap pushes the chat below the work column */
   .talk h3 { margin: 0 0 var(--s2); font-family: var(--mono); font-size: var(--t-sm); font-weight: 500; font-stretch: 87.5%; color: var(--faint); }
   .talk h3::before { content: '// '; }
-  .rounds { display: grid; gap: var(--s2); overflow: auto; max-height: 34vh; }
+  .rounds { display: grid; align-content: start; gap: var(--s2); overflow: auto; min-height: 0; }
+  /* The challenges and the chat share the column, one open at a time. */
+  .rounds-head { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; align-items: baseline; gap: var(--s2); padding: var(--s3) var(--s4);
+                 border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); font-family: var(--mono); font-size: var(--t-sm); font-stretch: 87.5%; }
+  .rounds-head:hover { border-color: var(--rule-2); } .rounds-head:focus-visible { outline: 2px solid var(--claude); outline-offset: 2px; }
+  .rounds-head h3 { margin: 0; flex: none; }
+  .rounds-head .last { color: var(--codex); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rounds-head .last.agree { color: var(--ok); }
+  .rounds-head .chev { color: var(--faint); flex: none; transition: transform .15s; }
+  .talk:not(.rounds-open) .rounds { display: none; }
+  .talk.rounds-open #rounds { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s2); }
+  .talk.rounds-open .rounds-head { border-color: color-mix(in srgb, var(--codex) 40%, var(--rule)); } .talk.rounds-open .rounds-head .chev { transform: rotate(90deg); }
+  .talk.rounds-open .console { flex: none; min-height: 0; height: auto; }
+  .talk.rounds-open .console > :not(.console-head) { display: none; }
+  .talk.rounds-open .console-head { border-bottom: 0; cursor: pointer; }
+  .talk.rounds-open .console-head:hover { background: var(--raised); border-radius: var(--r-lg); }
   .round { border-left: 2px solid var(--codex); background: var(--codex-wash); border-radius: 0 var(--r) var(--r) 0; padding: var(--s3) var(--s4); font-size: var(--t-small); }
   .round summary { cursor: pointer; font-family: var(--mono); font-size: var(--t-sm); font-stretch: 87.5%; color: var(--codex); }
   .round .pt { margin-top: var(--s2); color: var(--dim); }
   .round .kind { font-family: var(--mono); font-size: var(--t-xs); font-stretch: 87.5%; color: var(--codex); margin-right: var(--s2); }
+  .round { min-width: 0; overflow-wrap: anywhere; } .round .where { white-space: normal; }
+  .round .reply { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid color-mix(in srgb, var(--codex) 25%, transparent); color: var(--dim); }
+  .round .reply b { display: block; font-family: var(--mono); font-size: var(--t-xs); font-stretch: 87.5%; font-weight: 600; color: var(--claude); margin-bottom: var(--s1); }
   .round.agree { border-color: var(--ok); background: rgba(114, 222, 150, .07); } .round.agree summary { color: var(--ok); }
   /* chat: a docked console with two distinct voices */
   .console { background: var(--panel); border: 1px solid var(--rule); border-radius: var(--r-lg); display: flex; flex-direction: column; flex: 1; min-height: 300px; }
@@ -574,6 +592,13 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const av = (login, px = 16) => login ? `<img class="av" src="https://github.com/${encodeURIComponent(login)}.png?size=${px * 2}" width="${px}" height="${px}" alt="" loading="lazy" onerror="this.remove()">` : '';
 const NAMES = { claude: 'Claude', codex: 'Codex' };
 const A = () => NAMES[r?.provider] || 'Claude', B = () => NAMES[r?.adversary] || 'Codex'; // this review's agent, and its challenger
+// The right column shows either Codex's rounds or the chat. The choice sticks across reviews.
+function talkView(v) {
+  if (v) localStorage.talk = v;
+  const open = localStorage.talk === 'rounds' && !!$('#rounds-list');
+  $('#talk')?.classList.toggle('rounds-open', open);
+  $('.rounds-head')?.setAttribute('aria-expanded', open);
+}
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 let current = null, renderedKey = null, r = null, toastTimer;
 
@@ -597,6 +622,8 @@ const isBot = (login = '', flag) => !!flag || /\[bot\]$|^app\//.test(login);
 const passes = (author, repo, bot) => (!filters.authors.length || filters.authors.includes(author))
   && (!filters.repos.length || filters.repos.includes(repo)) && !(filters.hideBots && isBot(author, bot));
 const prRow = p => ({ author: p.author.login, repo: p.repository.nameWithOwner, bot: isBot(p.author.login, p.author.is_bot) });
+// Posted, but GitHub has you as a requested reviewer again: someone asked for a re-review.
+const rerequested = x => x.stage === 'posted' && (!x.gh || x.gh.state === 'OPEN') && prsCache.some(p => p.url === x.url);
 const reviewRow = x => ({ author: x.author || '', repo: x.id.split('__').slice(0, 2).join('/') });
 
 function renderLists() {
@@ -618,9 +645,10 @@ function renderLists() {
       ontoggle="localStorage.setItem('advisory.botsOpen', this.open)"><summary>${plural(bots.length, 'PR')} from bots</summary><div>${bots.map(prRowHtml).join('')}</div></details>` : ''))
     || none(prsCache.filter(p => !mine.has(p.url)).length > prs.length) || '<p class="empty">Nothing waiting on you 🎉</p>';
   // Merged, closed, approved or posted: nothing left for you.
-  const shut = x => x.gh && x.gh.state !== 'OPEN', isDone = x => shut(x) || x.stage === 'posted' || x.gh?.decision === 'APPROVED';
+  const shut = x => x.gh && x.gh.state !== 'OPEN', isDone = x => !rerequested(x) && (shut(x) || x.stage === 'posted' || x.gh?.decision === 'APPROVED');
   const BUSY = { planning: 'planning', reviewing: 'reviewing', codex: 'challenging', drafting: 'drafting', revising: 'revising', rewriting: 'rewriting', posting: 'posting', chatting: 'chatting', summarising: 'summarising', queued: 'starting' };
   const state = x => isDone(x) ? `<span class="state quiet">${shut(x) ? x.gh.state.toLowerCase() : x.stage === 'posted' ? 'posted' : 'approved'}</span>`
+    : rerequested(x) && !BUSY[x.status] ? '<span class="state turn">re-review</span>'
     : BUSY[x.status] ? `<span class="state busy">${BUSY[x.status]}…</span>`
     : x.status === 'error' || x.status === 'interrupted' ? `<span class="state bad">${x.status}</span>`
     : `<span class="state turn">${x.stage} ready</span>`;
@@ -927,10 +955,10 @@ function skeleton() {
       <details class="activity"><summary><span class="agent-strip" id="agents"></span><span class="more">activity log</span></summary><pre id="log"></pre></details></header>
     <div class="desk">
       <div><div id="tldr"></div><div id="voice-banner"></div><div class="decided" id="decided"></div><section class="work" id="stage"></section><div id="working"></div></div>
-      <div class="talk">
+      <div class="talk" id="talk">
         <div id="rounds"></div>
         <section class="console" aria-label="Chat with ${A()}">
-          <header class="console-head">
+          <header class="console-head" onclick="if (!event.target.closest('.terminal')) talkView('chat')">
             <span class="avatar" aria-hidden="true">✳</span><b>${A().toLowerCase()}</b><span class="chat-state" id="chat-state"></span>
             <details class="terminal"><summary title="Continue this conversation in a terminal">terminal ↗</summary>
               <div class="pop"><p>Pick up this exact session in your terminal:</p><code id="resume"></code>
@@ -969,13 +997,22 @@ async function tick() {
 
   // Rebuild only when a round lands, so opening or closing one sticks. The newest starts open.
   const roundsKey = `${current}|${r.rounds.length}`, openRounds = new Set($$('.round[open]').map(d => d.dataset.round));
-  if ($('#rounds').dataset.key !== roundsKey) $('#rounds').dataset.key = roundsKey, $('#rounds').innerHTML = r.rounds.length ? `<h3>${B().toLowerCase()}'s challenges</h3><div class="rounds">` + r.rounds.map(x => `
+  const last = r.rounds.at(-1);
+  // Older reviews didn't save the reply; the current findings' notes answer the last round.
+  const reply = x => x.reply ?? (x === last && !x.critique.agree ? r.findings?.notes || '' : '');
+  const label = x => x.critique.agree ? 'agrees 🤝' : plural(x.critique.points.length, 'objection') + (reply(x) ? ', answered' : '');
+  if ($('#rounds').dataset.key !== roundsKey) $('#rounds').dataset.key = roundsKey, $('#rounds').innerHTML = r.rounds.length ? `
+    <button class="rounds-head" type="button" onclick="talkView($('#talk').classList.contains('rounds-open') ? 'chat' : 'rounds')" aria-controls="rounds-list">
+      <h3>${B().toLowerCase()}'s challenges</h3><span class="last ${last.critique.agree ? 'agree' : ''}">round ${last.round}: ${label(last)}</span><span class="chev" aria-hidden="true">▸</span>
+    </button><div class="rounds" id="rounds-list">` + r.rounds.map(x => `
     <details class="round ${x.critique.agree ? 'agree' : ''}" data-round="${x.round}" ${openRounds.has(String(x.round)) || x === r.rounds.at(-1) ? 'open' : ''}>
-      <summary>round ${x.round}: ${x.critique.agree ? 'agrees 🤝' : plural(x.critique.points.length, 'objection')}</summary>
+      <summary>round ${x.round}: ${label(x)}</summary>
       <div class="pt">${mdHtml(x.critique.summary)}</div>
       ${x.critique.points.map(p => `<div class="pt"><span class="kind">${{ wrong: 'wrong', drop: 'not worth it', missed: 'missed' }[p.kind]}</span>${where(p)} ${inl(p.detail)}</div>`).join('')}
+      ${reply(x) ? `<div class="reply"><b>${A().toLowerCase()}</b>${mdHtml(reply(x))}</div>` : ''}
     </details>`).join('') + '</div>' : '';
 
+  talkView();
   renderChat();
 
   // Only rebuild the editor when the agent produces something new, so your typing isn't clobbered.
@@ -995,6 +1032,8 @@ async function tick() {
   if ($('#tldr').dataset.html !== tl) $('#tldr').innerHTML = $('#tldr').dataset.html = tl;
   const shut = r.gh && r.gh.state !== 'OPEN';
   $('#voice-banner').innerHTML = shut ? `<div class="banner calm"><span>This PR is ${r.gh.state.toLowerCase()} on GitHub, so there's nothing left to do here.</span></div>`
+    : rerequested(r) && !busy ? `<div class="banner"><span>🔁 @${esc(r.pr.author.login)} asked you for a re-review.</span>
+    <span class="banner-acts"><button class="btn quiet act" onclick="redraft()">follow up on your review</button><button class="btn go act" onclick="startOver()">start over on the latest commits</button></span></div>`
     : r.voiceStale && !shut ? `<div class="banner"><span>✍️ You've changed your voice since this draft was written.</span>
     <button class="btn go act" onclick="act('revoice')">rewrite in new voice</button></div>` : '';
   $$('.act').forEach(b => (b.disabled = busy));

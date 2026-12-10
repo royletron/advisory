@@ -391,8 +391,9 @@ async function adversarial(r) {
 ${J(critique)}
 
 Verify each point against the code yourself. Accept what's right, and push back in \`notes\` on what isn't, with evidence. Output the revised findings.`, FINDINGS_SCHEMA));
+    r.rounds.at(-1).reply = r.findings.notes || ''; // what the reviewer did with this round's points
   }
-  log(r, `⚠️ Still disagreeing after ${MAX_CODEX_ROUNDS} rounds. Read the rounds and settle it in chat.`);
+  log(r, `⏹ Stopped after ${MAX_CODEX_ROUNDS} rounds. ${A} answered ${B}'s last points; read its reply under round ${MAX_CODEX_ROUNDS}.`);
 }
 
 // Stage 1: fetch, checkout, plan.
